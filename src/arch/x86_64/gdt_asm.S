@@ -5,7 +5,7 @@
 .type gdt_load,@function
 gdt_load:
     lgdt (%rdi)
-    pushq $0x10
+    pushq $0x08
     leaq 1f(%rip), %rax
     pushq %rax
     lretq
