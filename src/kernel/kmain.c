@@ -5,6 +5,7 @@
 #include "boot/boot_info.h"
 #include "arch/x86_64/gdt.h"
 #include "arch/x86_64/idt.h"
+#include "kernel/pmm.h"
 
 static inline void outb(uint16_t port, uint8_t value) {
     __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
@@ -144,6 +145,84 @@ void kmain(boot_info_t *boot_info) {
     klog("[M2] Controlled breakpoint test\n");
     __asm__ volatile ("int $3");
     klog("[PASS] M2\n");
+
+    if (!pmm_init(boot_info)) {
+        klog("[KERNEL PANIC] Physical memory manager initialization failed\n");
+        for (;;) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+    klog("[M3] PMM initialized: %llu free frames\n", pmm_free_frame_count());
+
+    if (!pmm_is_reserved(0x8000ULL)) {
+        klog("[KERNEL PANIC] AP trampoline frame 0x8000 is not reserved\n");
+        for (;;) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+    klog("[M3] AP trampoline frame 0x8000 reserved\n");
+
+    uint64_t below_4g_frame = pmm_alloc_frame_below_4g();
+    uint64_t contiguous_frames = pmm_alloc_contiguous(2);
+    if (below_4g_frame == 0 || below_4g_frame >= 0x100000000ULL ||
+        contiguous_frames == 0) {
+        if (below_4g_frame != 0) {
+            (void)pmm_free_frame(below_4g_frame);
+        }
+        if (contiguous_frames != 0) {
+            (void)pmm_free_frame(contiguous_frames);
+            (void)pmm_free_frame(contiguous_frames + 4096ULL);
+        }
+        klog("[KERNEL PANIC] PMM allocation API self-test failed\n");
+        for (;;) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+    bool below_4g_freed = pmm_free_frame(below_4g_frame);
+    bool contiguous_first_freed = pmm_free_frame(contiguous_frames);
+    bool contiguous_second_freed = pmm_free_frame(contiguous_frames + 4096ULL);
+    if (!below_4g_freed || !contiguous_first_freed || !contiguous_second_freed) {
+        klog("[KERNEL PANIC] PMM allocation API self-test free failed\n");
+        for (;;) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+
+    uint64_t initial_free_frames = pmm_free_frame_count();
+    uint64_t allocated_frames[1024];
+    uint32_t allocated_count = 0;
+    while (allocated_count < 1024) {
+        uint64_t frame = pmm_alloc_frame();
+        if (frame == 0) {
+            break;
+        }
+        allocated_frames[allocated_count++] = frame;
+    }
+    if (allocated_count != 1024) {
+        while (allocated_count != 0) {
+            (void)pmm_free_frame(allocated_frames[--allocated_count]);
+        }
+        klog("[KERNEL PANIC] PMM self-test could not allocate 1024 frames\n");
+        for (;;) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+    while (allocated_count != 0) {
+        if (!pmm_free_frame(allocated_frames[--allocated_count])) {
+            klog("[KERNEL PANIC] PMM self-test frame free failed\n");
+            for (;;) {
+                __asm__ volatile ("cli; hlt");
+            }
+        }
+    }
+    if (pmm_free_frame_count() != initial_free_frames) {
+        klog("[KERNEL PANIC] PMM self-test leaked frames\n");
+        for (;;) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+    klog("[M3] Allocated and freed 1024 frames with zero leaks\n");
+    klog("[PASS] M3\n");
 
     for (;;) {
         __asm__ volatile ("cli; hlt");
