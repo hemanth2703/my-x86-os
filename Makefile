@@ -7,17 +7,11 @@ BOOT_EFI := $(BUILD_DIR)/BOOTX64.EFI
 ESP_IMG := $(BUILD_DIR)/esp.img
 NVME_IMG := $(BUILD_DIR)/nvme.img
 
-ifeq ($(shell command -v x86_64-elf-gcc >/dev/null 2>&1 && echo yes),yes)
-  CC ?= x86_64-elf-gcc
-  LD ?= x86_64-elf-ld
-  CC_TARGET_FLAGS :=
-else
-  CC ?= clang
-  LD ?= ld.lld
-  CC_TARGET_FLAGS := --target=x86_64-unknown-none-elf
-endif
+CC := clang
+LD := ld.lld
+CC_TARGET_FLAGS := --target=x86_64-unknown-none-elf
 
-UEFI_CC ?= clang
+UEFI_CC := clang
 UEFI_LD ?= lld-link
 
 NVME_ALLOW_WRITES ?= 0

@@ -2,9 +2,10 @@
 
 OUTPUT_FORMAT(elf64-x86-64)
 OUTPUT_ARCH(i386:x86-64)
-ENTRY(_start)
+ENTRY(kmain)
 
 KERNEL_VMA = 0xFFFFFFFF80000000;
+KERNEL_PHYS_BASE = 0x00100000;
 
 PHDRS
 {
@@ -15,7 +16,7 @@ PHDRS
 
 SECTIONS
 {
-    . = KERNEL_VMA;
+    . = KERNEL_VMA + KERNEL_PHYS_BASE;
 
     __kernel_start = .;
 
