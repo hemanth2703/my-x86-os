@@ -3,6 +3,8 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "boot/boot_info.h"
+#include "arch/x86_64/gdt.h"
+#include "arch/x86_64/idt.h"
 
 static inline void outb(uint16_t port, uint8_t value) {
     __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
@@ -134,6 +136,14 @@ void kmain(boot_info_t *boot_info) {
          (void *)(uintptr_t)boot_info->framebuffer_base,
          (uint32_t)boot_info->framebuffer_size);
     klog("[PASS] M1\n");
+
+    gdt_init();
+    klog("[M2] 64-bit GDT and TSS with IST stacks initialized\n");
+    idt_init();
+    klog("[M2] 256-entry IDT initialized\n");
+    klog("[M2] Controlled breakpoint test\n");
+    __asm__ volatile ("int $3");
+    klog("[PASS] M2\n");
 
     for (;;) {
         __asm__ volatile ("cli; hlt");

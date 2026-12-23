@@ -1,0 +1,30 @@
+name: QEMU M2 Test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  qemu-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install build and QEMU tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            clang \
+            lld \
+            nasm \
+            qemu-system-x86 \
+            ovmf \
+            mtools \
+            dosfstools \
+            gdisk \
+            parted
+      - name: Build and verify M2
+        run: |
+          make build
+          make disk
+          ./test_qemu.sh --mode basic --expect "[PASS] M2"
