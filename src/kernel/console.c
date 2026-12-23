@@ -1,6 +1,7 @@
 #include "kernel/console.h"
 #include "kernel/vmm.h"
 #include "kernel/heap.h"
+#include "kernel/spinlock.h"
 
 typedef struct {
     uint16_t character;
@@ -22,6 +23,7 @@ static uint32_t cursor_x;
 static uint32_t cursor_y;
 static uint32_t foreground = CONSOLE_COLOR_WHITE;
 static uint32_t background = CONSOLE_COLOR_BLACK;
+static spinlock_t console_lock = SPINLOCK_INITIALIZER;
 
 static inline void outb(uint16_t port, uint8_t value) {
     __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
@@ -251,7 +253,7 @@ bool console_init_gop(const boot_info_t *boot_info) {
     return true;
 }
 
-void console_clear(void) {
+static void console_clear_unlocked(void) {
     cursor_x = 0;
     cursor_y = 0;
     if (cells != NULL) {
@@ -269,12 +271,20 @@ void console_clear(void) {
     }
 }
 
-void console_set_colors(uint32_t new_foreground, uint32_t new_background) {
-    foreground = new_foreground;
-    background = new_background;
+void console_clear(void) {
+    uint64_t flags = spin_lock_irqsave(&console_lock);
+    console_clear_unlocked();
+    spin_unlock_irqrestore(&console_lock, flags);
 }
 
-void console_putc(char character) {
+void console_set_colors(uint32_t new_foreground, uint32_t new_background) {
+    uint64_t flags = spin_lock_irqsave(&console_lock);
+    foreground = new_foreground;
+    background = new_background;
+    spin_unlock_irqrestore(&console_lock, flags);
+}
+
+static void console_putc_unlocked(char character) {
     if (character == '\n') {
         serial_putc('\r');
         serial_putc('\n');
@@ -322,11 +332,19 @@ void console_putc(char character) {
     }
 }
 
+void console_putc(char character) {
+    uint64_t flags = spin_lock_irqsave(&console_lock);
+    console_putc_unlocked(character);
+    spin_unlock_irqrestore(&console_lock, flags);
+}
+
 void console_write(const char *text) {
     if (text == NULL) {
         text = "(null)";
     }
+    uint64_t flags = spin_lock_irqsave(&console_lock);
     while (*text != '\0') {
-        console_putc(*text++);
+        console_putc_unlocked(*text++);
     }
+    spin_unlock_irqrestore(&console_lock, flags);
 }

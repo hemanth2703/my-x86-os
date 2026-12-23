@@ -11,6 +11,14 @@
 #include "kernel/console.h"
 #include "kernel/m6.h"
 #include "kernel/keyboard.h"
+#include "kernel/thread.h"
+#include "kernel/spinlock.h"
+
+#define M8_THREADS 3U
+#define M8_ITERATIONS 10000U
+
+static spinlock_t m8_counter_lock = SPINLOCK_INITIALIZER;
+static uint32_t m8_counter;
 
 static void write_unsigned(uint64_t value, uint32_t base, bool prefix) {
     char buffer[32];
@@ -82,6 +90,21 @@ static uint32_t memory_map_count(const boot_info_t *boot_info) {
         return 0;
     }
     return (uint32_t)(boot_info->memory_map_size / boot_info->descriptor_size);
+}
+
+static void m8_counter_worker(void *argument) {
+    (void)argument;
+    for (uint32_t i = 0; i < M8_ITERATIONS; ++i) {
+        uint64_t flags = spin_lock_irqsave(&m8_counter_lock);
+        ++m8_counter;
+        spin_unlock_irqrestore(&m8_counter_lock, flags);
+        if ((i & 31U) == 0) {
+            thread_yield();
+        }
+    }
+    for (volatile uint32_t spin = 0; spin < 40000000U; ++spin) {
+        __asm__ volatile ("" : : : "memory");
+    }
 }
 
 void kmain(boot_info_t *boot_info) {
@@ -277,6 +300,28 @@ void kmain(boot_info_t *boot_info) {
         klog("[M7] i8042 controller unavailable; keyboard input disabled\n");
     }
     klog("[PASS] M7\n");
+
+    thread_system_init();
+    for (uint32_t i = 0; i < M8_THREADS; ++i) {
+        if (!thread_create(m8_counter_worker, NULL)) {
+            klog("[KERNEL PANIC] M8 thread creation failed\n");
+            for (;;) {
+                __asm__ volatile ("cli; hlt");
+            }
+        }
+    }
+    while (thread_finished_count() < M8_THREADS) {
+        thread_yield();
+    }
+    if (m8_counter != M8_THREADS * M8_ITERATIONS ||
+        thread_timer_preemptions() == 0) {
+        klog("[KERNEL PANIC] M8 scheduler self-test failed: counter=%u preemptions=%u\n",
+             m8_counter, thread_timer_preemptions());
+        for (;;) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+    klog("[PASS] M8\n");
 
     for (;;) {
         __asm__ volatile ("sti; hlt");

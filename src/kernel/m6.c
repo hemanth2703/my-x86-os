@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "arch/x86_64/idt.h"
 #include "kernel/m6.h"
+#include "kernel/thread.h"
 #include "kernel/vmm.h"
 
 #define ACPI_MAX_TABLE_SIZE 0x100000U
@@ -332,6 +333,7 @@ static void timer_interrupt_handler(interrupt_frame_t *frame) {
     (void)frame;
     ++ticks;
     lapic_write(LAPIC_EOI, 0);
+    thread_schedule_from_timer();
 }
 
 __attribute__((interrupt))

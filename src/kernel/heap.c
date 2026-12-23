@@ -4,6 +4,7 @@
 #include "kernel/heap.h"
 #include "kernel/pmm.h"
 #include "kernel/vmm.h"
+#include "kernel/spinlock.h"
 
 #define KHEAP_BASE 0xffffc00000000000ULL
 #define HEAP_ALIGNMENT 16U
@@ -15,6 +16,7 @@ typedef struct heap_block {
 
 static heap_block_t *free_blocks;
 static uint64_t heap_mapped_bytes;
+static spinlock_t heap_lock = SPINLOCK_INITIALIZER;
 
 static uintptr_t align_up(uintptr_t value, size_t alignment) {
     return (value + alignment - 1) & ~((uintptr_t)alignment - 1);
@@ -80,6 +82,7 @@ static bool heap_extend(size_t minimum_size) {
 }
 
 void *kalloc_aligned(size_t size, size_t alignment) {
+    uint64_t flags = spin_lock_irqsave(&heap_lock);
     if (size == 0) {
         size = 1;
     }
@@ -88,6 +91,7 @@ void *kalloc_aligned(size_t size, size_t alignment) {
     }
     if ((alignment & (alignment - 1)) != 0 ||
         size > SIZE_MAX - sizeof(heap_block_t) - sizeof(heap_block_t *) - alignment) {
+        spin_unlock_irqrestore(&heap_lock, flags);
         return NULL;
     }
     size_t required = size + sizeof(heap_block_t) + sizeof(heap_block_t *) + alignment - 1;
@@ -106,6 +110,7 @@ void *kalloc_aligned(size_t size, size_t alignment) {
             link = &block->next;
         }
         if (!heap_extend(required)) {
+            spin_unlock_irqrestore(&heap_lock, flags);
             return NULL;
         }
     }
@@ -119,6 +124,7 @@ void kfree(void *pointer) {
     if (pointer == NULL) {
         return;
     }
+    uint64_t flags = spin_lock_irqsave(&heap_lock);
     heap_block_t *block = ((heap_block_t **)pointer)[-1];
     heap_block_t **link = &free_blocks;
     while (*link != NULL && (uintptr_t)*link < (uintptr_t)block) {
@@ -142,4 +148,5 @@ void kfree(void *pointer) {
         previous->size += block->size;
         previous->next = block->next;
     }
+    spin_unlock_irqrestore(&heap_lock, flags);
 }
