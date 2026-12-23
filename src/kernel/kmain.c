@@ -8,57 +8,21 @@
 #include "kernel/heap.h"
 #include "kernel/pmm.h"
 #include "kernel/vmm.h"
-
-static inline void outb(uint16_t port, uint8_t value) {
-    __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
-}
-
-static inline uint8_t inb(uint16_t port) {
-    uint8_t value;
-    __asm__ volatile ("inb %1, %0" : "=a"(value) : "Nd"(port));
-    return value;
-}
-
-static void serial_init(void) {
-    outb(0x3f9, 0x00);
-    outb(0x3fb, 0x80);
-    outb(0x3f8, 0x01);
-    outb(0x3f9, 0x00);
-    outb(0x3fb, 0x03);
-    outb(0x3fa, 0xc7);
-    outb(0x3fc, 0x0b);
-}
-
-static void serial_putc(char value) {
-    uint32_t timeout = 1000000;
-    while ((inb(0x3fd) & 0x20U) == 0 && timeout != 0) {
-        --timeout;
-    }
-    outb(0x3f8, (uint8_t)value);
-}
-
-static void serial_write(const char *text) {
-    while (*text != '\0') {
-        if (*text == '\n') {
-            serial_putc('\r');
-        }
-        serial_putc(*text++);
-    }
-}
+#include "kernel/console.h"
 
 static void write_unsigned(uint64_t value, uint32_t base, bool prefix) {
     char buffer[32];
     uint32_t length = 0;
     static const char digits[] = "0123456789ABCDEF";
     if (prefix) {
-        serial_write("0x");
+        console_write("0x");
     }
     do {
         buffer[length++] = digits[value % base];
         value /= base;
     } while (value != 0 && length < sizeof(buffer));
     while (length != 0) {
-        serial_putc(buffer[--length]);
+        console_putc(buffer[--length]);
     }
 }
 
@@ -67,15 +31,12 @@ void klog(const char *format, ...) {
     va_start(arguments, format);
     while (*format != '\0') {
         if (*format != '%') {
-            if (*format == '\n') {
-                serial_putc('\r');
-            }
-            serial_putc(*format++);
+            console_putc(*format++);
             continue;
         }
         ++format;
         if (*format == '%') {
-            serial_putc('%');
+            console_putc('%');
             ++format;
             continue;
         }
@@ -90,9 +51,9 @@ void klog(const char *format, ...) {
         char specifier = *format++;
         if (specifier == 's') {
             const char *value = va_arg(arguments, const char *);
-            serial_write(value == NULL ? "(null)" : value);
+            console_write(value == NULL ? "(null)" : value);
         } else if (specifier == 'c') {
-            serial_putc((char)va_arg(arguments, int));
+            console_putc((char)va_arg(arguments, int));
         } else if (specifier == 'p') {
             write_unsigned((uint64_t)(uintptr_t)va_arg(arguments, void *), 16, true);
         } else if (specifier == 'x' || specifier == 'u') {
@@ -101,14 +62,14 @@ void klog(const char *format, ...) {
         } else if (specifier == 'd') {
             int64_t value = long_value ? va_arg(arguments, int64_t) : va_arg(arguments, int32_t);
             if (value < 0) {
-                serial_putc('-');
+                console_putc('-');
                 write_unsigned((uint64_t)(-(value + 1)) + 1, 10, false);
             } else {
                 write_unsigned((uint64_t)value, 10, false);
             }
         } else {
-            serial_putc('%');
-            serial_putc(specifier);
+            console_putc('%');
+            console_putc(specifier);
         }
     }
     va_end(arguments);
@@ -122,7 +83,7 @@ static uint32_t memory_map_count(const boot_info_t *boot_info) {
 }
 
 void kmain(boot_info_t *boot_info) {
-    serial_init();
+    console_serial_init();
     klog("[M1] Higher-half kernel entry reached\n");
     if (boot_info == NULL) {
         klog("[KERNEL PANIC] Missing boot information\n");
@@ -233,6 +194,9 @@ void kmain(boot_info_t *boot_info) {
         }
     }
     vmm_switch_to_kernel_cr3();
+    if (!console_init_gop(boot_info)) {
+        klog("[M5] GOP framebuffer unavailable; COM1 console remains active\n");
+    }
 
     uint8_t *heap_test = kalloc_aligned(128, 64);
     if (heap_test == NULL || ((uintptr_t)heap_test & 63U) != 0) {
@@ -261,6 +225,19 @@ void kmain(boot_info_t *boot_info) {
     }
     kfree(heap_test_again);
     klog("[PASS] M4\n");
+
+    console_clear();
+    console_set_colors(CONSOLE_COLOR_CYAN, CONSOLE_COLOR_BLACK);
+    klog("================================\n");
+    klog("       my-x86-os M5 Console\n");
+    klog("================================\n");
+    console_set_colors(CONSOLE_COLOR_WHITE, CONSOLE_COLOR_BLACK);
+    klog("GOP framebuffer text rendering\n");
+    klog("Scroll test:\n");
+    for (uint32_t line = 1; line <= 12U; ++line) {
+        klog("M5 scroll line %u\n", line);
+    }
+    klog("[PASS] M5\n");
 
     for (;;) {
         __asm__ volatile ("cli; hlt");
