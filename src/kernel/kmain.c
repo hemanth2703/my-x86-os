@@ -13,6 +13,7 @@
 #include "kernel/keyboard.h"
 #include "kernel/thread.h"
 #include "kernel/spinlock.h"
+#include "kernel/pci.h"
 
 #define M8_THREADS 3U
 #define M8_ITERATIONS 10000U
@@ -322,6 +323,31 @@ void kmain(boot_info_t *boot_info) {
         }
     }
     klog("[PASS] M8\n");
+
+    pci_init(boot_info->rsdp, m6_ecam_base());
+    klog("[M9] PCI/PCIe devices: %u\n", pci_device_count());
+    const pci_device_t *devices = pci_list_devices();
+    for (uint32_t i = 0; i < pci_device_count(); ++i) {
+        klog("[M9] PCI %02x:%02x.%u vendor=%04x device=%04x class=%02x/%02x/%02x\n",
+             devices[i].bus, devices[i].device, devices[i].function,
+             devices[i].vendor_id, devices[i].device_id,
+             devices[i].class_code, devices[i].subclass, devices[i].prog_if);
+    }
+    const pci_device_t *nvme =
+        pci_find_class(0x01U, 0x08U, 0x02U);
+    if (nvme != NULL) {
+        klog("[M9] NVMe controller detected at %02x:%02x.%u\n",
+             nvme->bus, nvme->device, nvme->function);
+    }
+    for (uint32_t i = 0; i < pci_device_count(); ++i) {
+        if (devices[i].vendor_id == 0x8086U &&
+            devices[i].class_code == 0x01U &&
+            devices[i].subclass == 0x04U) {
+            klog("[M9] Intel VMD detected at %02x:%02x.%u\n",
+                 devices[i].bus, devices[i].device, devices[i].function);
+        }
+    }
+    klog("[PASS] M9\n");
 
     for (;;) {
         __asm__ volatile ("sti; hlt");
