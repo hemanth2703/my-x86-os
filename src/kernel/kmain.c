@@ -10,6 +10,7 @@
 #include "kernel/vmm.h"
 #include "kernel/console.h"
 #include "kernel/m6.h"
+#include "kernel/keyboard.h"
 
 static void write_unsigned(uint64_t value, uint32_t base, bool prefix) {
     char buffer[32];
@@ -265,6 +266,17 @@ void kmain(boot_info_t *boot_info) {
     }
     klog("[M6] Timer ticks: %llu\n", m6_timer_ticks());
     klog("[PASS] M6\n");
+
+    if (!kbd_init(boot_info->rsdp) || !kbd_self_test()) {
+        klog("[KERNEL PANIC] M7 keyboard initialization or self-test failed\n");
+        for (;;) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+    if (!kbd_controller_present()) {
+        klog("[M7] i8042 controller unavailable; keyboard input disabled\n");
+    }
+    klog("[PASS] M7\n");
 
     for (;;) {
         __asm__ volatile ("sti; hlt");
