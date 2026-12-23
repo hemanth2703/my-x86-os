@@ -234,7 +234,6 @@ static bool pci_add_device(uint8_t bus, uint8_t device, uint8_t function,
     for (uint32_t i = 0; i < bar_count; ++i) {
         pci_decode_bar(stored, (uint8_t)i);
     }
-    pci_enable_device(stored);
     return true;
 }
 
