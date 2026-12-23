@@ -58,6 +58,8 @@ $(BUILD_DIR)/obj/%.o: src/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+$(BUILD_DIR)/obj/kernel/m6.o: CFLAGS += -mgeneral-regs-only
+
 $(BUILD_DIR)/obj/%.o: src/%.S
 	@mkdir -p $(dir $@)
 	$(CC) $(ASFLAGS) -c $< -o $@

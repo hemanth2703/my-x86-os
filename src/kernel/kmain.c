@@ -9,6 +9,7 @@
 #include "kernel/pmm.h"
 #include "kernel/vmm.h"
 #include "kernel/console.h"
+#include "kernel/m6.h"
 
 static void write_unsigned(uint64_t value, uint32_t base, bool prefix) {
     char buffer[32];
@@ -239,7 +240,33 @@ void kmain(boot_info_t *boot_info) {
     }
     klog("[PASS] M5\n");
 
+    if (!m6_init(boot_info->rsdp)) {
+        klog("[KERNEL PANIC] M6 ACPI/APIC/timer initialization failed\n");
+        for (;;) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+    for (uint32_t i = 0; i < m6_cpu_apic_id_count(); ++i) {
+        klog("[M6] CPU APIC ID %u\n", m6_cpu_apic_id(i));
+    }
+    if (m6_ecam_base() != 0) {
+        klog("[M6] PCIe ECAM base %p\n",
+             (void *)(uintptr_t)m6_ecam_base());
+    }
+    uint64_t initial_ticks = m6_timer_ticks();
+    sleep_ms(50);
+    uint64_t elapsed_ticks = m6_timer_ticks() - initial_ticks;
+    if (elapsed_ticks < 4U || elapsed_ticks > 6U) {
+        klog("[KERNEL PANIC] M6 timer self-test failed: %llu ticks\n",
+             elapsed_ticks);
+        for (;;) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+    klog("[M6] Timer ticks: %llu\n", m6_timer_ticks());
+    klog("[PASS] M6\n");
+
     for (;;) {
-        __asm__ volatile ("cli; hlt");
+        __asm__ volatile ("sti; hlt");
     }
 }

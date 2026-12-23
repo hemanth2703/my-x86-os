@@ -1,4 +1,4 @@
-name: QEMU M5 Test
+name: QEMU M6 Test
 
 on:
   push:
@@ -23,8 +23,8 @@ jobs:
             dosfstools \
             gdisk \
             parted
-      - name: Build and verify M5
+      - name: Build and verify M6
         run: |
           make build
           make disk
-          ./test_qemu.sh --mode basic --expect "[PASS] M5"
+          ./test_qemu.sh --mode basic --expect "[PASS] M6"
