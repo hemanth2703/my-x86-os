@@ -105,6 +105,7 @@ void *kalloc_aligned(size_t size, size_t alignment) {
                 uintptr_t result = align_up((uintptr_t)block + sizeof(*block) +
                                             sizeof(heap_block_t *), alignment);
                 ((heap_block_t **)result)[-1] = block;
+                spin_unlock_irqrestore(&heap_lock, flags);
                 return (void *)result;
             }
             link = &block->next;
