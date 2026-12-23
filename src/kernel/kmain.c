@@ -5,7 +5,9 @@
 #include "boot/boot_info.h"
 #include "arch/x86_64/gdt.h"
 #include "arch/x86_64/idt.h"
+#include "kernel/heap.h"
 #include "kernel/pmm.h"
+#include "kernel/vmm.h"
 
 static inline void outb(uint16_t port, uint8_t value) {
     __asm__ volatile ("outb %0, %1" : : "a"(value), "Nd"(port));
@@ -223,6 +225,42 @@ void kmain(boot_info_t *boot_info) {
     }
     klog("[M3] Allocated and freed 1024 frames with zero leaks\n");
     klog("[PASS] M3\n");
+
+    if (!vmm_init()) {
+        klog("[KERNEL PANIC] Virtual memory manager initialization failed\n");
+        for (;;) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+    vmm_switch_to_kernel_cr3();
+
+    uint8_t *heap_test = kalloc_aligned(128, 64);
+    if (heap_test == NULL || ((uintptr_t)heap_test & 63U) != 0) {
+        klog("[KERNEL PANIC] Heap aligned allocation failed\n");
+        for (;;) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+    for (size_t i = 0; i < 128; ++i) {
+        heap_test[i] = (uint8_t)(i ^ 0x5aU);
+    }
+    bool heap_test_ok = true;
+    for (size_t i = 0; i < 128; ++i) {
+        if (heap_test[i] != (uint8_t)(i ^ 0x5aU)) {
+            heap_test_ok = false;
+            break;
+        }
+    }
+    kfree(heap_test);
+    void *heap_test_again = kmalloc(32);
+    if (!heap_test_ok || heap_test_again == NULL) {
+        klog("[KERNEL PANIC] Heap read/write/free self-test failed\n");
+        for (;;) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+    kfree(heap_test_again);
+    klog("[PASS] M4\n");
 
     for (;;) {
         __asm__ volatile ("cli; hlt");

@@ -1,4 +1,4 @@
-name: QEMU M3 Test
+name: QEMU M4 Test
 
 on:
   push:
@@ -23,8 +23,8 @@ jobs:
             dosfstools \
             gdisk \
             parted
-      - name: Build and verify M3
+      - name: Build and verify M4
         run: |
           make build
           make disk
-          ./test_qemu.sh --mode basic --expect "[PASS] M3"
+          ./test_qemu.sh --mode basic --expect "[PASS] M4"
