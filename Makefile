@@ -61,6 +61,7 @@ $(BUILD_DIR)/obj/%.o: src/%.c
 $(BUILD_DIR)/obj/kernel/m6.o: CFLAGS += -mgeneral-regs-only
 $(BUILD_DIR)/obj/kernel/thread.o: CFLAGS += -mgeneral-regs-only
 $(BUILD_DIR)/obj/kernel/keyboard.o: CFLAGS += -mgeneral-regs-only
+$(BUILD_DIR)/obj/kernel/string.o: CFLAGS += -fno-builtin
 
 $(BUILD_DIR)/obj/%.o: src/%.S
 	@mkdir -p $(dir $@)
