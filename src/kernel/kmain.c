@@ -14,6 +14,7 @@
 #include "kernel/thread.h"
 #include "kernel/spinlock.h"
 #include "kernel/pci.h"
+#include "kernel/nvme.h"
 
 #define M8_THREADS 3U
 #define M8_ITERATIONS 10000U
@@ -348,6 +349,8 @@ void kmain(boot_info_t *boot_info) {
         }
     }
     klog("[PASS] M9\n");
+
+    (void)nvme_init();
 
     for (;;) {
         __asm__ volatile ("sti; hlt");

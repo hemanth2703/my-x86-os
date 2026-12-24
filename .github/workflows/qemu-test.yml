@@ -1,4 +1,4 @@
-name: QEMU M9 Test
+name: QEMU M10 Test
 
 on:
   push:
@@ -23,8 +23,9 @@ jobs:
             dosfstools \
             gdisk \
             parted
-      - name: Build and verify M9
+      - name: Build and verify M10
         run: |
           make build
           make disk
-          ./test_qemu.sh --mode basic --expect "[PASS] M9"
+          ./mk_nvme_img.sh build/nvme.img
+          ./test_qemu.sh --mode nvme --expect "[PASS] M10" --esp build/esp.img --nvme build/nvme.img
