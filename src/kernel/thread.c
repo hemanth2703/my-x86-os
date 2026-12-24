@@ -72,6 +72,8 @@ static void thread_bootstrap(void) {
 
 void thread_system_init(void) {
     uint64_t flags = irq_disable();
+    uintptr_t main_stack_pointer;
+    __asm__ volatile ("mov %%rsp, %0" : "=r"(main_stack_pointer));
     for (uint32_t i = 0; i < THREAD_MAX; ++i) {
         threads[i].stack_pointer = NULL;
         threads[i].stack = NULL;
@@ -81,6 +83,7 @@ void thread_system_init(void) {
     }
     thread_count = 1;
     current_thread = 0;
+    threads[0].stack_pointer = (uintptr_t *)main_stack_pointer;
     threads[0].state = THREAD_RUNNABLE;
     scheduler_ready = true;
     timer_preemptions = 0;
