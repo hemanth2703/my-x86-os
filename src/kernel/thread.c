@@ -47,7 +47,8 @@ static void schedule(void) {
     uint32_t previous = current_thread;
     for (uint32_t offset = 1; offset <= thread_count; ++offset) {
         uint32_t candidate = (previous + offset) % thread_count;
-        if (threads[candidate].state == THREAD_RUNNABLE) {
+        if (candidate != previous &&
+            threads[candidate].state == THREAD_RUNNABLE) {
             current_thread = candidate;
             thread_context_switch(&threads[previous].stack_pointer,
                                  threads[candidate].stack_pointer);
